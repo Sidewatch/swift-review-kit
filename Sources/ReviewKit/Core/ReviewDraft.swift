@@ -59,6 +59,24 @@ public final class ReviewDraft {
     /// Removes the comment at index `i` (a no-op if out of range) and notifies ``onChange``.
     public func remove(at i: Int) { guard comments.indices.contains(i) else { return }; comments.remove(at: i); changed() }
 
+    /// The note with this id, or nil once it was removed or sent.
+    public func comment(_ id: UUID) -> ReviewComment? { comments.first { $0.id == id } }
+
+    /// Replaces the text of the note with this id (a no-op when it is gone or the text is the same) and
+    /// notifies ``onChange``. Its place, its quoted source and its outdated mark stay as they were.
+    public func edit(_ id: UUID, note: String) {
+        guard let i = comments.firstIndex(where: { $0.id == id }), comments[i].note != note else { return }
+        comments[i].note = note
+        changed()
+    }
+
+    /// Removes the note with this id (a no-op when it is gone) and notifies ``onChange``.
+    public func remove(id: UUID) {
+        guard let i = comments.firstIndex(where: { $0.id == id }) else { return }
+        comments.remove(at: i)
+        changed()
+    }
+
     /// Moves every note in `file` to follow a text edit, so a note stays on the code it was
     /// written about after lines are inserted or deleted above it. The rule is
     /// ``ReviewComment/remappingLines(editLine:spanEndLine:lineDelta:)``, the same one the
@@ -115,6 +133,14 @@ public final class ReviewDraft {
         changed()
     }
 
+    /// Removes the notes with these ids that a send of them carried (those not outdated) and keeps the
+    /// rest: a note left out of a send, and an outdated one, which a send never carries.
+    public func clearSent(ids: Set<UUID>) {
+        let before = comments.count
+        comments.removeAll { ids.contains($0.id) && !$0.isOutdated }
+        if comments.count != before { changed() }
+    }
+
     /// Removes every comment and notifies ``onChange``.
     public func clear() { comments.removeAll(); changed() }
 
@@ -126,8 +152,13 @@ public final class ReviewDraft {
     /// An outdated note is left out: the lines it names and quotes are no longer in the file.
     ///
     /// - Returns: A markdown string, or an empty string when there is nothing to send.
-    public func markdown() -> String {
-        let comments = sendable
+    public func markdown() -> String { markdown(of: sendable) }
+
+    /// The block for only the notes with these ids, as ``markdown()`` writes it: what a send of a chosen
+    /// few (or of one note, from its row) carries. An outdated note is left out here too.
+    public func markdown(ids: Set<UUID>) -> String { markdown(of: sendable.filter { ids.contains($0.id) }) }
+
+    private func markdown(of comments: [ReviewComment]) -> String {
         guard !comments.isEmpty else { return "" }
         var byFile: [String: [ReviewComment]] = [:]
         for c in comments { byFile[c.file, default: []].append(c) }

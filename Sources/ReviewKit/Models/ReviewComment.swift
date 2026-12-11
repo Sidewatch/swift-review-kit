@@ -19,6 +19,10 @@ import Foundation
 /// wrong lines if the file moved on since the note was written.
 public struct ReviewComment {
 
+    /// The note's identity: kept when the note moves, is edited or is marked outdated, so a row
+    /// that shows it, edits it or sends it alone names this note whatever happened to the others.
+    public let id: UUID
+
     /// The path of the file the note refers to.
     public let file: String
 
@@ -54,9 +58,9 @@ public struct ReviewComment {
             moved.isOutdated = true
             return moved
         }
-        moved = ReviewComment(
-            file: file, line: start, endLine: endLine.map { $0 + (start - line) }, hunk: hunk, severity: severity, note: note)
-        return moved
+        return ReviewComment(
+            id: id, file: file, line: start, endLine: endLine.map { $0 + (start - line) }, hunk: hunk, severity: severity,
+            note: note)
     }
 
     /// A copy of this comment with its line numbers moved to follow a text edit: at or above
@@ -75,7 +79,7 @@ public struct ReviewComment {
         let newEnd = endLine.map { max(moved($0), newLine) }
         guard newLine != line || newEnd != endLine else { return self }
         var moved = ReviewComment(
-            file: file, line: newLine, endLine: newEnd, hunk: hunk,
+            id: id, file: file, line: newLine, endLine: newEnd, hunk: hunk,
             severity: severity, note: note)
         moved.isOutdated = isOutdated
         return moved
@@ -95,9 +99,10 @@ public struct ReviewComment {
     /// Creates a review comment, optionally spanning `line...endLine` and quoting its source
     /// as `hunk`.
     public init(
-        file: String, line: Int, endLine: Int?, hunk: String?,
+        id: UUID = UUID(), file: String, line: Int, endLine: Int?, hunk: String?,
         severity: ReviewSeverity, note: String
     ) {
+        self.id = id
         self.file = file
         self.line = line
         self.endLine = endLine

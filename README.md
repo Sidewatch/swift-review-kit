@@ -51,6 +51,12 @@ print(ReviewDraft.shared.markdown())
 // - **[suggestion]** L12: Extract this into a helper.
 // - **[must-fix]** L42: Force-unwrap can crash here.
 
+// One note, or a chosen few, by id: edit it, send it alone, take it off the queue once sent.
+let note = ReviewDraft.shared.comments[0]
+ReviewDraft.shared.edit(note.id, note: "Force-unwrap can crash here; guard it.")
+let one = ReviewDraft.shared.markdown(ids: [note.id])
+ReviewDraft.shared.clearSent(ids: [note.id])
+
 ReviewDraft.shared.clear()
 
 // Which files are reviewed, per repository, as the content they were reviewed at.
