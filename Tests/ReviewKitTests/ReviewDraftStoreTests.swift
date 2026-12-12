@@ -65,7 +65,10 @@ final class ReviewDraftStoreTests: XCTestCase {
         draft.add(note(3, "let c = 3", "drop c"))
         try "// header\n// more\nlet a = 1\nlet b = 2\nlet d = 4\n".write(
             to: project.appendingPathComponent("main.swift"), atomically: true, encoding: .utf8)
-        let back = relaunch().comments
+        let draft = relaunch()
+        XCTAssertEqual(draft.comments.map(\.line), [2, 3], "read back as kept")
+        draft.reanchor(readingFrom: project)
+        let back = draft.comments
         XCTAssertEqual(back.map(\.line), [4, 3])
         XCTAssertEqual(back.map(\.isOutdated), [false, true])
     }
@@ -73,7 +76,9 @@ final class ReviewDraftStoreTests: XCTestCase {
     func testANoteOnAFileThatIsGoneIsOutdated() throws {
         draft.add(note(1, "let a = 1", "keep"))
         try fm.removeItem(at: project.appendingPathComponent("main.swift"))
-        XCTAssertEqual(relaunch().comments.map(\.isOutdated), [true])
+        let draft = relaunch()
+        draft.reanchor(readingFrom: project)
+        XCTAssertEqual(draft.comments.map(\.isOutdated), [true])
     }
 
     func testProjectsKeepTheirOwnFilesAndTheSharedDraftIsNotKept() throws {

@@ -31,8 +31,9 @@ public final class ReviewDraft {
     public static var storeDirectory: URL?
 
     /// The draft of the project at `path`; ``shared`` for nil or an empty path. The same draft every time. The first
-    /// time a project is asked for, its kept notes are read back (``storeDirectory``) and each follows its quoted
-    /// source in the file as it is now, or is marked outdated (``reanchor(readingFrom:)``).
+    /// time a project is asked for, its kept notes are read back (``storeDirectory``) as they were kept; the host then
+    /// has them follow the files as they are now with ``reanchor(readingFrom:)`` from the folder their paths are
+    /// relative to, which it knows and this does not.
     public static func draft(forProject path: String?) -> ReviewDraft {
         guard let path, !path.isEmpty else { return shared }
         if let existing = byProject[path] { return existing }
@@ -43,7 +44,6 @@ public final class ReviewDraft {
             if let record = made.fileURL.flatMap(ReviewDraftFile.read) {
                 made.comments = record.notes
                 made.sent = record.sent
-                made.reanchor(readingFrom: URL(fileURLWithPath: path, isDirectory: true))
             }
         }
         return made
