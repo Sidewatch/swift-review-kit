@@ -144,7 +144,9 @@ public final class ReviewDraft {
     /// Removes every comment and notifies ``onChange``.
     public func clear() { comments.removeAll(); changed() }
 
-    /// The comments grouped by file, each file's notes sorted by line — the block sent to the agent.
+    /// The comments grouped by file, each file's notes sorted by line — the block sent to the agent, under a plain
+    /// "Notes" heading. A note is the line (or range) and its words, nothing more: no severity tag, since a note may
+    /// be a question, a request or a remark, and a label would tell the agent which.
     ///
     /// A note that carries a ``ReviewComment/hunk`` quotes it as a fenced block indented into
     /// the list item, so the agent sees the exact source the note is about.
@@ -162,7 +164,7 @@ public final class ReviewDraft {
         guard !comments.isEmpty else { return "" }
         var byFile: [String: [ReviewComment]] = [:]
         for c in comments { byFile[c.file, default: []].append(c) }
-        var out = "## Code review\n\n"
+        var out = "## Notes\n\n"
         for file in byFile.keys.sorted() {
             out += "### \(file)\n"
             for c in byFile[file]!.sorted(by: { $0.line < $1.line }) {
@@ -170,7 +172,7 @@ public final class ReviewDraft {
                 // list item instead of escaping into a sibling bullet or file heading.
                 let note = c.note.replacingOccurrences(of: "\n", with: "\n  ")
                 let span = (c.endLine.map { $0 > c.line } ?? false) ? "L\(c.line)-L\(c.endLine!)" : "L\(c.line)"
-                out += "- **[\(c.severity.rawValue)]** \(span): \(note)\n"
+                out += "- \(span): \(note)\n"
                 if let hunk = c.hunk, !hunk.isEmpty {
                     // Two-space indent (the same one the note's continuation lines use) keeps the
                     // fence inside the list item; the blank line before it is what makes markdown

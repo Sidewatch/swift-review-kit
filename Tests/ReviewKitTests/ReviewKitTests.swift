@@ -102,14 +102,14 @@ final class ReviewKitTests: XCTestCase {
         ReviewDraft.shared.add(ReviewComment(file: "a.swift", line: 2, severity: .question, note: "why?"))
 
         let expected = """
-            ## Code review
+            ## Notes
 
             ### a.swift
-            - **[question]** L2: why?
-            - **[suggestion]** L5: nit
+            - L2: why?
+            - L5: nit
 
             ### b.swift
-            - **[must-fix]** L10: fix this
+            - L10: fix this
             """
         XCTAssertEqual(ReviewDraft.shared.markdown(), expected)
     }
@@ -122,10 +122,10 @@ final class ReviewKitTests: XCTestCase {
                 file: "b.swift", line: 5, severity: .mustFix,
                 note: "fix the loop\n### a.swift\nalso rename x"))
         let expected = """
-            ## Code review
+            ## Notes
 
             ### b.swift
-            - **[must-fix]** L5: fix the loop
+            - L5: fix the loop
               ### a.swift
               also rename x
             """
@@ -140,10 +140,10 @@ final class ReviewKitTests: XCTestCase {
                 hunk: "func go() {\n    return 1\n}",
                 severity: .mustFix, note: "returns the wrong thing"))
         let expected = """
-            ## Code review
+            ## Notes
 
             ### a.swift
-            - **[must-fix]** L12-L14: returns the wrong thing
+            - L12-L14: returns the wrong thing
 
               ```
               func go() {
@@ -159,10 +159,10 @@ final class ReviewKitTests: XCTestCase {
         // no range suffix, no fence, no extra blank line.
         ReviewDraft.shared.add(ReviewComment(file: "a.swift", line: 5, severity: .suggestion, note: "nit"))
         let expected = """
-            ## Code review
+            ## Notes
 
             ### a.swift
-            - **[suggestion]** L5: nit
+            - L5: nit
             """
         XCTAssertEqual(ReviewDraft.shared.markdown(), expected)
     }
@@ -174,7 +174,7 @@ final class ReviewKitTests: XCTestCase {
                 file: "a.swift", line: 7, endLine: 7, hunk: "let x = 1",
                 severity: .question, note: "why?"))
         let md = ReviewDraft.shared.markdown()
-        XCTAssertTrue(md.contains("- **[question]** L7: why?"))
+        XCTAssertTrue(md.contains("- L7: why?"))
         XCTAssertFalse(md.contains("L7-L7"))
         XCTAssertTrue(md.contains("  ```\n  let x = 1\n  ```"))
     }
@@ -202,10 +202,14 @@ final class ReviewKitTests: XCTestCase {
         XCTAssertNil(c.hunk)
     }
 
-    func testSeverityRawValuesAppearInMarkdown() {
-        ReviewDraft.shared.add(ReviewComment(file: "a.swift", line: 1, severity: .mustFix, note: "x"))
+    func testTheNotesCarryNoSeverityTagWhateverTheSeverity() {
+        for severity in ReviewSeverity.allCases {
+            ReviewDraft.shared.add(ReviewComment(file: "a.swift", line: 1, severity: severity, note: "x"))
+        }
         let md = ReviewDraft.shared.markdown()
-        XCTAssertTrue(md.contains("**[must-fix]**"))
+        XCTAssertTrue(md.hasPrefix("## Notes\n"), md)
+        XCTAssertEqual(md.components(separatedBy: "- L1: x").count - 1, ReviewSeverity.allCases.count, md)
+        for severity in ReviewSeverity.allCases { XCTAssertFalse(md.contains(severity.rawValue), md) }
         XCTAssertEqual(ReviewSeverity.allCases.map(\.rawValue), ["must-fix", "suggestion", "question"])
     }
 

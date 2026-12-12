@@ -12,8 +12,7 @@ import Foundation
 
 /// How strongly a ``ReviewComment`` wants the terminal agent to act on it.
 ///
-/// The raw value is the label that appears in the emitted markdown, e.g.
-/// `**[must-fix]**`.
+/// The raw value names it; the markdown sent to the agent carries no severity (``ReviewDraft/markdown()``).
 public enum ReviewSeverity: String, CaseIterable {
 
     /// A blocking problem the agent should fix.

@@ -88,7 +88,7 @@ final class ReviewDraftByIDTests: XCTestCase {
         let md = draft.markdown(ids: [a.id, c.id])
         XCTAssertTrue(md.contains("alpha") && md.contains("gamma"))
         XCTAssertFalse(md.contains("beta"))
-        XCTAssertTrue(md.hasPrefix("## Code review"))
+        XCTAssertTrue(md.hasPrefix("## Notes"))
         XCTAssertEqual(draft.markdown(ids: []), "")
         XCTAssertEqual(draft.markdown(ids: [a.id, b.id, c.id]), draft.markdown())
     }
