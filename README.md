@@ -57,6 +57,15 @@ ReviewDraft.shared.edit(note.id, note: "Force-unwrap can crash here; guard it.")
 let one = ReviewDraft.shared.markdown(ids: [note.id])
 ReviewDraft.shared.clearSent(ids: [note.id])
 
+// A project's notes kept across launches: one JSON file per project, read back the first time it is asked for,
+// each note following its quoted source in the file as it is now, or marked outdated.
+ReviewDraft.storeDirectory = appSupport.appendingPathComponent("Notes")
+let draft = ReviewDraft.draft(forProject: "/path/to/project")
+
+// What was sent stays listed: where it went and when, to send again or take back.
+let sent = draft.markSent(ids: ticked, target: "zsh")
+draft.undoSend(ids: Set(sent.map(\.comment.id)))
+
 ReviewDraft.shared.clear()
 
 // Which files are reviewed, per repository, as the content they were reviewed at.

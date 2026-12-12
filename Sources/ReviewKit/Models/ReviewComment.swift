@@ -17,7 +17,7 @@ import Foundation
 /// for a terminal agent to act on. A note that carries its ``hunk`` quotes the code
 /// verbatim, so the agent can act without re-reading the file and can't drift onto the
 /// wrong lines if the file moved on since the note was written.
-public struct ReviewComment {
+public struct ReviewComment: Codable, Equatable, Sendable {
 
     /// The note's identity: kept when the note moves, is edited or is marked outdated, so a row
     /// that shows it, edits it or sends it alone names this note whatever happened to the others.

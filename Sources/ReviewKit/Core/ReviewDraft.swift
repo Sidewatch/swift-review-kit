@@ -26,14 +26,39 @@ public final class ReviewDraft {
     /// mark the other's `README.md`, and send them with its batch.
     private static var byProject: [String: ReviewDraft] = [:]
 
-    /// The draft of the project at `path`; ``shared`` for nil or an empty path. The same draft every time.
+    /// The folder each project's notes are kept in, one file per project (the host names it, in its Application
+    /// Support); nil keeps notes only while the process runs. ``shared`` is never kept.
+    public static var storeDirectory: URL?
+
+    /// The draft of the project at `path`; ``shared`` for nil or an empty path. The same draft every time. The first
+    /// time a project is asked for, its kept notes are read back (``storeDirectory``) and each follows its quoted
+    /// source in the file as it is now, or is marked outdated (``reanchor(readingFrom:)``).
     public static func draft(forProject path: String?) -> ReviewDraft {
         guard let path, !path.isEmpty else { return shared }
         if let existing = byProject[path] { return existing }
         let made = ReviewDraft()
         byProject[path] = made
+        if let directory = storeDirectory {
+            made.fileURL = directory.appendingPathComponent(ReviewDraftFile.name(forProject: path))
+            if let record = made.fileURL.flatMap(ReviewDraftFile.read) {
+                made.comments = record.notes
+                made.sent = record.sent
+                made.reanchor(readingFrom: URL(fileURLWithPath: path, isDirectory: true))
+            }
+        }
         return made
     }
+
+    /// Forgets every project's draft as a new process would, so the next ask reads its file again.
+    static func forgetDraftsForTesting() { byProject = [:] }
+
+    /// Where this draft is kept, or nil when it is not.
+    private var fileURL: URL?
+
+    /// The notes sent from this draft, newest first, at most ``sentLimit``.
+    public private(set) var sent: [ReviewSentNote] = []
+    /// How many sent notes are kept.
+    public static let sentLimit = 100
 
     /// Fired with the draft whenever ANY draft changes, after its own ``onChange``: one place for a
     /// host with several windows to hear every project's queue.
@@ -41,6 +66,9 @@ public final class ReviewDraft {
 
     /// Tells this draft's listener and the listener for every draft.
     private func changed() {
+        if let fileURL {
+            ReviewDraftFile.write(ReviewDraftRecord(version: ReviewDraftFile.version, notes: comments, sent: sent), to: fileURL)
+        }
         onChange?()
         Self.onAnyChange?(self)
     }
@@ -139,6 +167,54 @@ public final class ReviewDraft {
         let before = comments.count
         comments.removeAll { ids.contains($0.id) && !$0.isOutdated }
         if comments.count != before { changed() }
+    }
+
+    /// Moves the notes with these ids that can be sent (not outdated) out of the queue into ``sent``, recording
+    /// `target` and `date`; returns them. An outdated note and one not named stay queued.
+    @discardableResult
+    public func markSent(ids: Set<UUID>, target: String, at date: Date = Date()) -> [ReviewSentNote] {
+        let going = comments.filter { ids.contains($0.id) && !$0.isOutdated }
+        guard !going.isEmpty else { return [] }
+        let records = going.map { ReviewSentNote(comment: $0, target: target, sentAt: date) }
+        comments.removeAll { ids.contains($0.id) && !$0.isOutdated }
+        sent = Array((records + sent).prefix(Self.sentLimit))
+        changed()
+        return records
+    }
+
+    /// Takes a send back: the sent notes with these ids go back into the queue as they were, after the notes
+    /// queued now, and leave ``sent``.
+    public func undoSend(ids: Set<UUID>) {
+        // Oldest send first; the sort is stable, so a batch keeps its order.
+        let back = sent.filter { ids.contains($0.comment.id) }.sorted { $0.sentAt < $1.sentAt }.map(\.comment)
+        guard !back.isEmpty else { return }
+        sent.removeAll { ids.contains($0.comment.id) }
+        comments += back
+        changed()
+    }
+
+    /// What sending the sent notes with these ids again pastes: their block, as ``markdown()`` writes one. Empty
+    /// when none of them is in ``sent``.
+    public func sentMarkdown(ids: Set<UUID>) -> String { markdown(of: sent.map(\.comment).filter { ids.contains($0.id) }) }
+
+    /// Forgets every sent note and notifies ``onChange``; the queue is untouched.
+    public func clearSentHistory() {
+        guard !sent.isEmpty else { return }
+        sent.removeAll()
+        changed()
+    }
+
+    /// Every queued note follows its quoted source in its file as it now stands under `root`, or is marked
+    /// outdated when the file or the source is gone (``ReviewComment/reanchored(in:)``). ``onChange`` fires only
+    /// when something moved or its mark changed.
+    public func reanchor(readingFrom root: URL) {
+        for file in Set(comments.map(\.file)) {
+            let url = file.hasPrefix("/") ? URL(fileURLWithPath: file) : root.appendingPathComponent(file)
+            let lines = (try? String(contentsOf: url, encoding: .utf8))?.components(separatedBy: "\n").map {
+                $0.hasSuffix("\r") ? String($0.dropLast()) : $0
+            }
+            reanchor(inFile: file, lines: lines ?? [])
+        }
     }
 
     /// Removes every comment and notifies ``onChange``.

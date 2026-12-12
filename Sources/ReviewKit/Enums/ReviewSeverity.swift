@@ -13,7 +13,7 @@ import Foundation
 /// How strongly a ``ReviewComment`` wants the terminal agent to act on it.
 ///
 /// The raw value names it; the markdown sent to the agent carries no severity (``ReviewDraft/markdown()``).
-public enum ReviewSeverity: String, CaseIterable {
+public enum ReviewSeverity: String, CaseIterable, Codable, Sendable {
 
     /// A blocking problem the agent should fix.
     case mustFix = "must-fix"

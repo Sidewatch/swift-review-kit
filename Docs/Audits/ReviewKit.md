@@ -75,3 +75,13 @@ throwaway `UserDefaults` suite through the new `ReviewSession(defaults:)` initia
 - 13 Nov 2026 (later) — notes follow their code or go Outdated: `LineAnchor.relocate(quoted:from:in:)`, `ReviewComment.isOutdated` / `reanchored(in:)`, `ReviewDraft.reanchor(inFile:lines:)` / `sendable` / `outdatedCount` / `clearSent()`, `DiffReviewComment.isOutdated`, `DiffLineLocator.visibleIndex(ofText:side:near:in:)`; `markdown()` and `DiffReviewMessage.format` leave outdated remarks out, so an agent is never sent a remark about a line that no longer says what was remarked on. `ReviewLineRemapTests`. In Sidewatch three mutants (notes not re-anchored on a disk change, diff remarks not re-anchored, outdated notes sent) each fail `--selftest-write-safety` (o) or `--selftest-review`.
 - 14 Nov 2026 — `PromptSnapshots`: a working-tree snapshot taken the instant an agent said a prompt was sent, held for the next turn of that session and repository, used once and only within 15 s (`maxAge`); a stale one is given up, because it would open a later turn with an older tree and show another turn's edits as its own. Repositories are compared by real path (`/var/…` and `/private/var/…` are one place). `PromptSnapshotsTests` (5); five mutants fail (a stale one used, kept after a refusal, any repository, the limit exclusive, compared by spelling).
 - 12 Dec 2026 — notes by id: `ReviewComment.id` (kept through `remappingLines` and `reanchored`), `ReviewDraft.comment(_:)`, `edit(_:note:)`, `remove(id:)`, `markdown(ids:)`, `clearSent(ids:)` (`ReviewDraftByIDTests`, 7 tests). 9 mutants, each failing: edit not stored, edit to the same text notifying, remove taking the first note, a new id on a remap, a new id on a re-anchor, `markdown(ids:)` over outdated notes, `markdown(ids:)` ignoring the ids, `clearSent(ids:)` clearing an outdated note, `clearSent(ids:)` clearing every sent note.
+
+## 12 Dec 2026: notes kept across launches, and the sent notes
+
+- `ReviewDraft.storeDirectory`, `ReviewDraftFile` (SHA-256 name, versioned JSON, empty removes the file),
+  `ReviewDraftRecord`, `ReviewSentNote`; `markSent(ids:target:at:)`, `undoSend(ids:)`, `sentMarkdown(ids:)`,
+  `clearSentHistory()`, `reanchor(readingFrom:)`. `ReviewComment` and `ReviewSeverity` are `Codable`.
+- `ReviewDraftStoreTests` (8). Mutants, each KILLED: no save; an empty draft keeps its file; an outdated note sent;
+  the sent list oldest first; undo leaving the notes in sent; a note on a deleted file not marked outdated; one
+  file for every project; and (earlier run) no load, no reanchor on load. A first version of undo put a batch back
+  reversed; the test caught it.
