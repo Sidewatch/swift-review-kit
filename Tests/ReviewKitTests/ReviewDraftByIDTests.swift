@@ -112,4 +112,19 @@ final class ReviewDraftByIDTests: XCTestCase {
         draft.clearSent(ids: [old.id])
         XCTAssertEqual(fired, 1, "an outdated note is never sent, so nothing was cleared")
     }
+
+    /// A send is the instruction, the message and the chosen notes, in that order; nothing without a note.
+    func testASendIsTheInstructionThenTheMessageThenTheChosenNotes() {
+        let draft = ReviewDraft.shared
+        draft.clear()
+        let kept = ReviewComment(file: "a.swift", line: 3, severity: .suggestion, note: "keep me")
+        let sent = ReviewComment(file: "a.swift", line: 1, severity: .suggestion, note: "send me")
+        draft.add(kept)
+        draft.add(sent)
+        let text = draft.outgoing(ids: [sent.id], message: "  Please look  ", instruction: "Post these as a review.")
+        XCTAssertEqual(text, "Post these as a review.\n\nPlease look\n\n## Notes\n\n### a.swift\n- L1: send me")
+        XCTAssertEqual(draft.outgoing(ids: [sent.id], message: " "), "## Notes\n\n### a.swift\n- L1: send me")
+        XCTAssertNil(draft.outgoing(ids: [], message: "only words"))
+        draft.clear()
+    }
 }

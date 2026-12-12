@@ -160,6 +160,16 @@ public final class ReviewDraft {
     /// few (or of one note, from its row) carries. An outdated note is left out here too.
     public func markdown(ids: Set<UUID>) -> String { markdown(of: sendable.filter { ids.contains($0.id) }) }
 
+    /// What a send of the notes with these ids pastes: `instruction` first when there is one, then the person's
+    /// `message` when it says anything, then the notes (``markdown(ids:)``), a blank line between each. Nil when
+    /// none of those notes can be sent (none chosen, or only outdated ones): a message alone is not a send of notes.
+    public func outgoing(ids: Set<UUID>, message: String, instruction: String? = nil) -> String? {
+        let notes = markdown(ids: ids)
+        guard !notes.isEmpty else { return nil }
+        let said = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [instruction, said.isEmpty ? nil : said, notes].compactMap { $0 }.joined(separator: "\n\n")
+    }
+
     private func markdown(of comments: [ReviewComment]) -> String {
         guard !comments.isEmpty else { return "" }
         var byFile: [String: [ReviewComment]] = [:]
