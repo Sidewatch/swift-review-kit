@@ -57,6 +57,29 @@ final class ReviewDraftByIDTests: XCTestCase {
         XCTAssertEqual(fired, 0)
     }
 
+    func testRemovingSeveralTakesThoseAndSaysSoOnce() {
+        let notes = (1...4).map { note("a.swift", $0, "n\($0)") }
+        notes.forEach(draft.add)
+        var fired = 0
+        draft.onChange = { fired += 1 }
+        draft.remove(ids: [notes[0].id, notes[2].id, UUID()])
+        XCTAssertEqual(draft.comments.map(\.note), ["n2", "n4"])
+        XCTAssertEqual(fired, 1)
+        draft.remove(ids: [UUID()])
+        XCTAssertEqual(fired, 1, "nothing removed, nothing said")
+    }
+
+    func testASendCarriesTheSelectionOrEverythingWithNone() {
+        let a = note("a.swift", 1, "a"), b = note("a.swift", 2, "b")
+        var old = note("a.swift", 3, "old")
+        old.isOutdated = true
+        [a, b, old].forEach(draft.add)
+        XCTAssertEqual(draft.idsToSend(selected: []), [a.id, b.id], "nothing selected sends every one that can go")
+        XCTAssertEqual(draft.idsToSend(selected: [b.id]), [b.id])
+        XCTAssertEqual(draft.idsToSend(selected: [b.id, old.id, UUID()]), [b.id])
+        XCTAssertEqual(draft.idsToSend(selected: [old.id]), [], "an outdated one alone never sends the rest")
+    }
+
     func testRemoveByIDTakesOnlyThatNote() {
         let a = note("a.swift", 1, "one"), b = note("a.swift", 2, "two"), c = note("b.swift", 1, "three")
         draft.add(a); draft.add(b); draft.add(c)

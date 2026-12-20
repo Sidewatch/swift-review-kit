@@ -42,6 +42,9 @@ public struct ReviewComment: Codable, Equatable, Sendable {
     /// The reviewer's message.
     public var note: String
 
+    /// When the note was written, kept when it moves or is edited; nil for one kept from before notes had a time.
+    public let createdAt: Date?
+
     /// True once the file changed and the source the note quotes (``hunk``) is nowhere in it any
     /// more: what the note was about has been rewritten or removed. It is kept for the person to
     /// read, marks no line, and is left out of what is sent.
@@ -60,7 +63,7 @@ public struct ReviewComment: Codable, Equatable, Sendable {
         }
         return ReviewComment(
             id: id, file: file, line: start, endLine: endLine.map { $0 + (start - line) }, hunk: hunk, severity: severity,
-            note: note)
+            note: note, createdAt: createdAt)
     }
 
     /// A copy of this comment with its line numbers moved to follow a text edit: at or above
@@ -80,7 +83,7 @@ public struct ReviewComment: Codable, Equatable, Sendable {
         guard newLine != line || newEnd != endLine else { return self }
         var moved = ReviewComment(
             id: id, file: file, line: newLine, endLine: newEnd, hunk: hunk,
-            severity: severity, note: note)
+            severity: severity, note: note, createdAt: createdAt)
         moved.isOutdated = isOutdated
         return moved
     }
@@ -97,10 +100,10 @@ public struct ReviewComment: Codable, Equatable, Sendable {
     }
 
     /// Creates a review comment, optionally spanning `line...endLine` and quoting its source
-    /// as `hunk`.
+    /// as `hunk`, written now unless `createdAt` says otherwise.
     public init(
         id: UUID = UUID(), file: String, line: Int, endLine: Int?, hunk: String?,
-        severity: ReviewSeverity, note: String
+        severity: ReviewSeverity, note: String, createdAt: Date? = Date()
     ) {
         self.id = id
         self.file = file
@@ -109,5 +112,7 @@ public struct ReviewComment: Codable, Equatable, Sendable {
         self.hunk = hunk
         self.severity = severity
         self.note = note
+        // To the second: what a list shows, and what comes back equal from the file it is kept in.
+        self.createdAt = createdAt.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }
     }
 }

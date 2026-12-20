@@ -105,6 +105,20 @@ public final class ReviewDraft {
         changed()
     }
 
+    /// Removes the notes with these ids, notifying ``onChange`` once, and not at all when none was queued.
+    public func remove(ids: Set<UUID>) {
+        let before = comments.count
+        comments.removeAll { ids.contains($0.id) }
+        if comments.count != before { changed() }
+    }
+
+    /// The notes a send carries with `selected` picked in a list: those of them that can be sent, or, with nothing
+    /// picked, every one that can. Only outdated notes picked is a send of nothing, never of the rest.
+    public func idsToSend(selected: Set<UUID>) -> Set<UUID> {
+        let sendable = Set(sendable.map(\.id))
+        return selected.isEmpty ? sendable : sendable.intersection(selected)
+    }
+
     /// Moves every note in `file` to follow a text edit, so a note stays on the code it was
     /// written about after lines are inserted or deleted above it. The rule is
     /// ``ReviewComment/remappingLines(editLine:spanEndLine:lineDelta:)``, the same one the

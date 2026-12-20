@@ -60,6 +60,37 @@ final class ReviewDraftStoreTests: XCTestCase {
         XCTAssertEqual(back.comments, [first, second])
     }
 
+    func testANotesTimeIsKeptThroughALaunchAMoveAndAnEdit() throws {
+        let written = Date(timeIntervalSince1970: 1_780_000_000.7)
+        let kept = Date(timeIntervalSince1970: 1_780_000_000)
+        let a = ReviewComment(
+            file: "main.swift", line: 2, endLine: nil, hunk: "let b = 2", severity: .suggestion, note: "rename b", createdAt: written)
+        draft.add(a)
+        XCTAssertEqual(relaunch().comments.map(\.createdAt), [kept], "through a launch, to the second")
+        draft.remapLines(inFile: "main.swift", editLine: 1, spanEndLine: 1, lineDelta: 4)
+        XCTAssertEqual(draft.comments.map(\.line), [6])
+        XCTAssertEqual(draft.comments.map(\.createdAt), [kept], "through an edit above it")
+        draft.reanchor(readingFrom: project)
+        XCTAssertEqual(draft.comments.map(\.line), [2])
+        XCTAssertEqual(draft.comments.map(\.createdAt), [kept], "through a move on disk")
+        draft.edit(a.id, note: "rename it")
+        XCTAssertEqual(draft.comments.map(\.createdAt), [kept], "through a change to its words")
+        XCTAssertNotNil(note(1, nil, "now").createdAt, "a new note is written now")
+    }
+
+    /// Notes kept before they had a time are still read, with none.
+    func testANoteKeptWithoutATimeIsStillRead() throws {
+        draft.add(note(2, "let b = 2", "rename b"))
+        let file = try XCTUnwrap(fm.contentsOfDirectory(at: store, includingPropertiesForKeys: nil).first)
+        var record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var notes = try XCTUnwrap(record["notes"] as? [[String: Any]])
+        XCTAssertNotNil(notes[0].removeValue(forKey: "createdAt"))
+        record["notes"] = notes
+        try JSONSerialization.data(withJSONObject: record).write(to: file)
+        XCTAssertEqual(relaunch().comments.map(\.note), ["rename b"])
+        XCTAssertEqual(draft.comments.map(\.createdAt), [nil])
+    }
+
     func testANoteFollowsItsLineMovedWhileClosedOrIsOutdated() throws {
         draft.add(note(2, "let b = 2", "rename b"))
         draft.add(note(3, "let c = 3", "drop c"))

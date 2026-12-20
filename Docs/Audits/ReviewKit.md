@@ -85,3 +85,5 @@ throwaway `UserDefaults` suite through the new `ReviewSession(defaults:)` initia
   the sent list oldest first; undo leaving the notes in sent; a note on a deleted file not marked outdated; one
   file for every project; and (earlier run) no load, no reanchor on load. A first version of undo put a batch back
   reversed; the test caught it.
+
+- 20 Dec 2026 — `ReviewComment.createdAt` (nil for a note kept from before), `ReviewDraft.remove(ids:)` and `idsToSend(selected:)` (nothing selected is everything that can go). Mutant killed: an outdated note selected and sent.
