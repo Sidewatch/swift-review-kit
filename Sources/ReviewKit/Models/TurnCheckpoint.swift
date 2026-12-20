@@ -15,7 +15,8 @@ import Foundation
 /// One checkpoint marks the *start* of a turn; the turn's diff runs from it to the start of the
 /// next turn of the same session, or to the live working tree for the turn still in progress.
 /// That means one snapshot per turn rather than a pair, and no closing snapshot to miss if the
-/// app isn't watching when a turn ends.
+/// app isn't watching when a turn ends. An agent working across many repositories is the exception: a repository has a
+/// checkpoint only for the turns that changed it, so its next one may be many turns later, and ``end`` closes it.
 public struct TurnCheckpoint: Equatable, Sendable {
 
     /// Stable identifier for the turn — also the last component of its git ref.
@@ -35,6 +36,9 @@ public struct TurnCheckpoint: Equatable, Sendable {
     /// sessions were kept.
     public let session: String
 
+    /// The commit that closed the turn, where one was taken; nil leaves that to the session's next checkpoint.
+    public let end: String?
+
     /// Creates a checkpoint record.
     ///
     /// - Parameters:
@@ -43,11 +47,13 @@ public struct TurnCheckpoint: Equatable, Sendable {
     ///   - capturedAt: When the snapshot was taken.
     ///   - prompt: The prompt that opened the turn.
     ///   - session: The agent and transcript the turn belongs to.
-    public init(id: String, commit: String, capturedAt: Date, prompt: String, session: String = "") {
+    ///   - end: The commit that closed the turn, if one was taken.
+    public init(id: String, commit: String, capturedAt: Date, prompt: String, session: String = "", end: String? = nil) {
         self.id = id
         self.commit = commit
         self.capturedAt = capturedAt
         self.prompt = prompt
         self.session = session
+        self.end = end
     }
 }

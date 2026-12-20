@@ -176,4 +176,25 @@ final class TurnCheckpointStoreTests: XCTestCase {
         store.record(checkpoint("t1", "aaa", secondsFromNow: 0), repo: repo)
         XCTAssertEqual(fired, 1)
     }
+
+    /// An agent across many repositories: this one was changed by turns 1 and 5, and turn 1 ended long before turn 5 began.
+    func testACheckpointWithAnEndClosesThereAndKeepsIt() {
+        let closed = TurnCheckpoint(
+            id: "t1", commit: "aaa", capturedAt: Date(timeIntervalSince1970: 1_000_000), prompt: "one", session: "s", end: "bbb")
+        store.record(closed, repo: repo)
+        XCTAssertEqual(store.diffRange(forTurn: "t1", repo: repo)?.to, "bbb", "not the live tree, though nothing follows it")
+        store.record(checkpoint("t5", "ccc", secondsFromNow: 50, session: "s"), repo: repo)
+        XCTAssertEqual(store.diffRange(forTurn: "t1", repo: repo)?.to, "bbb", "nor the next turn's start")
+        let flat = UserDefaults.standard.dictionary(forKey: "sidewatch.turnCheckpoints") as? [String: [[String: Any]]]
+        XCTAssertEqual(flat?[RepoKey.of(repo)]?.map { $0["end"] as? String }, ["bbb", nil])
+    }
+
+    func testATurnAcrossRepositoriesNamesThemAllAndOneCanBeForgotten() {
+        store.record(checkpoint("wide", "aaa", secondsFromNow: 0), repo: repo)
+        store.record(checkpoint("wide", "bbb", secondsFromNow: 0), repo: other)
+        XCTAssertEqual(Set(store.repos(forTurn: "wide").map(\.path)), [repo.path, other.path])
+        XCTAssertTrue(store.remove(turn: "wide", repo: other))
+        XCTAssertFalse(store.remove(turn: "wide", repo: other))
+        XCTAssertEqual(store.repos(forTurn: "wide").map(\.path), [repo.path])
+    }
 }

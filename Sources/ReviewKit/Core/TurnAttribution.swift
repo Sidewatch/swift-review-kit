@@ -23,6 +23,21 @@ import Foundation
 /// still at work across the span. A session that took no later turn may have finished, and is
 /// not named.
 public enum TurnAttribution {
+    /// `checkpoints` with a moment added where one is known to have ended before the next began, for ``turns(forLinesOf:snapshots:checkpoints:)``:
+    /// what came after an ``TurnCheckpoint/end`` belongs to no turn. Only between turns of one session, or after the last;
+    /// with another session's turn next, which of the two came first is not recorded.
+    public static func timeline(of checkpoints: [TurnCheckpoint]) -> [TurnCheckpoint] {
+        checkpoints.indices.flatMap { index -> [TurnCheckpoint] in
+            let mine = checkpoints[index]
+            let next = checkpoints.indices.contains(index + 1) ? checkpoints[index + 1] : nil
+            guard let end = mine.end, end != next?.commit, next == nil || next?.session == mine.session else { return [mine] }
+            return [mine, TurnCheckpoint(id: noTurn, commit: end, capturedAt: mine.capturedAt, prompt: "", session: mine.session)]
+        }
+    }
+
+    /// The id of a moment no turn was running, in a ``timeline(of:)``.
+    private static let noTurn = ""
+
     /// For each line of `current` (line `n` is element `n - 1`, see ``LineOrigins``), the turns
     /// it appeared during: the turn that opened its span first, then any other session's turn
     /// running beside it. Empty for a line older than every snapshot.
@@ -56,6 +71,6 @@ public enum TurnAttribution {
         for checkpoint in checkpoints[..<index] where checkpoint.session != opening.session && later.contains(checkpoint.session) {
             beside[checkpoint.session] = checkpoint  // the last one before the span wins
         }
-        return [opening] + beside.values.sorted { $0.capturedAt > $1.capturedAt }
+        return ([opening] + beside.values.sorted { $0.capturedAt > $1.capturedAt }).filter { $0.id != noTurn }
     }
 }

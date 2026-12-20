@@ -31,7 +31,10 @@ public final class TurnCheckpointStore {
     public static let shared = TurnCheckpointStore()
 
     /// Checkpoints per repo path, oldest first.
-    private var byRepo: [String: [TurnCheckpoint]] = [:]
+    private var byRepo: [String: [TurnCheckpoint]] = [:] { didSet { keysByTurn = nil } }
+    /// The repo paths holding each turn, by path; made when first asked for after a change, since a list of turns asks
+    /// about every one of them at each refresh.
+    private var keysByTurn: [String: [String]]?
 
     /// Fired whenever any repository's checkpoints change.
     public var onChange: (() -> Void)?
@@ -54,17 +57,29 @@ public final class TurnCheckpointStore {
     public func hasCheckpoint(forTurn id: String, repo: URL) -> Bool { checkpoint(forTurn: id, repo: repo) != nil }
 
     /// The repository holding a checkpoint for `id`. A turn's checkpoints live where its agent
-    /// works, which a window showing another checkout cannot know without asking; turn ids are
-    /// unique, so at most one repository answers.
-    public func repo(forTurn id: String) -> URL? {
-        let key = byRepo.keys.sorted().first { key in !key.isEmpty && byRepo[key]?.contains { $0.id == id } == true }
-        return key.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    /// works, which a window showing another checkout cannot know without asking. The first by path where a turn changed
+    /// several (``repos(forTurn:)``).
+    public func repo(forTurn id: String) -> URL? { repos(forTurn: id).first }
+
+    /// Every repository holding a checkpoint for `id`, by path: one, unless the agent works across a folder of them.
+    public func repos(forTurn id: String) -> [URL] {
+        let index = keysByTurn ?? Self.keysByTurn(byRepo)
+        keysByTurn = index
+        return (index[id] ?? []).map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
+    private static func keysByTurn(_ byRepo: [String: [TurnCheckpoint]]) -> [String: [String]] {
+        var index: [String: [String]] = [:]
+        for key in byRepo.keys.sorted() where !key.isEmpty {
+            for checkpoint in byRepo[key] ?? [] { index[checkpoint.id, default: []].append(key) }
+        }
+        return index
     }
 
     /// The span to diff for `id`: the turn's own commit, and the commit of the next turn of the
     /// SAME session — or `nil` for that session's newest turn, meaning "compare against the live
     /// working tree". Another session's turn in between never closes the span: two agents in one
-    /// repository would otherwise cut each other's turns short.
+    /// repository would otherwise cut each other's turns short. A checkpoint with an ``TurnCheckpoint/end`` closes there.
     ///
     /// - Parameters:
     ///   - id: The turn to resolve.
@@ -77,8 +92,7 @@ public final class TurnCheckpointStore {
     private static func diffRange(forTurn id: String, in list: [TurnCheckpoint]) -> (from: String, to: String?)? {
         guard let index = list.firstIndex(where: { $0.id == id }) else { return nil }
         let mine = list[index]
-        let next = list[(index + 1)...].first { $0.session == mine.session }?.commit
-        return (mine.commit, next)
+        return (mine.commit, mine.end ?? list[(index + 1)...].first { $0.session == mine.session }?.commit)
     }
 
     // MARK: - Writing
@@ -112,6 +126,18 @@ public final class TurnCheckpointStore {
         return Array(dropped)
     }
 
+    /// Forgets `id`'s checkpoint in `repo`: the turn turned out to change nothing there. True when there was one.
+    @discardableResult
+    public func remove(turn id: String, repo: URL) -> Bool {
+        let key = RepoKey.of(repo)
+        guard let list = byRepo[key], list.contains(where: { $0.id == id }) else { return false }
+        let left = list.filter { $0.id != id }
+        byRepo[key] = left.isEmpty ? nil : left
+        save()
+        onChange?()
+        return true
+    }
+
     /// Forgets every checkpoint for `repo`, returning the ids dropped — for a repository whose
     /// commits are gone (`.git` recreated, the folder re-cloned).
     @discardableResult
@@ -131,11 +157,13 @@ public final class TurnCheckpointStore {
     private func save() {
         let flat = byRepo.mapValues { list in
             list.map {
-                [
+                var entry: [String: Any] = [
                     "id": $0.id, "commit": $0.commit,
                     "at": $0.capturedAt.timeIntervalSince1970, "prompt": $0.prompt,
                     "session": $0.session,
-                ] as [String: Any]
+                ]
+                entry["end"] = $0.end
+                return entry
             }
         }
         UserDefaults.standard.set(flat, forKey: "sidewatch.turnCheckpoints")
@@ -157,7 +185,7 @@ public final class TurnCheckpointStore {
                     id: id, commit: commit,
                     capturedAt: Date(timeIntervalSince1970: at),
                     prompt: entry["prompt"] as? String ?? "",
-                    session: entry["session"] as? String ?? "")
+                    session: entry["session"] as? String ?? "", end: entry["end"] as? String)
             }
         }
     }
